@@ -17,6 +17,7 @@ interface AuthShellProps {
   footnote: string;
   formTitle: string;
   formSubtitle: string;
+  wide?: boolean;
   children: ReactNode;
   footer: ReactNode;
 }
@@ -30,6 +31,7 @@ export function AuthShell({
   footnote,
   formTitle,
   formSubtitle,
+  wide = false,
   children,
   footer,
 }: AuthShellProps) {
@@ -127,7 +129,11 @@ export function AuthShell({
         </div>
 
         {/* Center Card */}
-        <div className="mx-auto my-auto w-full max-w-md py-8">
+        <div
+          className={`mx-auto my-auto w-full py-8 ${
+            wide ? "max-w-lg" : "max-w-md"
+          }`}
+        >
           <div className="mb-6 space-y-2 text-center sm:text-left">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               {formTitle}

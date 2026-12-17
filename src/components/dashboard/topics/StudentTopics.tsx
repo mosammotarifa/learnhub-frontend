@@ -2,21 +2,36 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   ArrowRight,
   BookOpen,
+  CheckCircle2,
+  Clock,
   Heart,
   Loader2,
   PlayCircle,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAsyncData } from "@/hooks/use-async-data";
+import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
 import { getEntityId, getItemKey } from "@/lib/response-utils";
+import {
+  extractApplicationFromOverview,
+  getStoredTeacherApplication,
+  normalizeTeacherApplication,
+  saveStoredTeacherApplication,
+  type StoredTeacherApplication,
+} from "@/lib/teacher-application-storage";
 import { dashboardService } from "@/services/dashboard.service";
+import { parseExpertiseList } from "@/validations/teacher-profile.validation";
 import type { Course } from "@/types/course.type";
+import type { UserProfile } from "@/types/profile.type";
 import type {
   EnrollmentItem,
   OrderItem,
@@ -44,16 +59,28 @@ export function StudentEnrollmentsTopic() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
 
-  const fetcher = useCallback(
-    async () => (await dashboardService.getMyEnrollments()).items,
-    [],
-  );
+  const fetcher = useCallback(async () => {
+    const enrollRes = await dashboardService.getMyEnrollments();
+    if (enrollRes.items.length > 0) {
+      return { items: enrollRes.items, orders: [] as OrderItem[] };
+    }
+    const ordersRes = await dashboardService.getMyOrders().catch(() => null);
+    return {
+      items: enrollRes.items,
+      orders: ordersRes?.items ?? [],
+    };
+  }, []);
+
   const {
-    data: items,
+    data: { items, orders },
     loading,
     error,
     reload,
-  } = useAsyncData<EnrollmentItem[]>(fetcher, [], "Failed to load enrollments.");
+  } = useAsyncData<{ items: EnrollmentItem[]; orders: OrderItem[] }>(
+    fetcher,
+    { items: [], orders: [] },
+    "Failed to load enrollments.",
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -76,44 +103,92 @@ export function StudentEnrollmentsTopic() {
   if (loading) return <TopicLoadingSkeleton />;
   if (error) return <TopicErrorState message={error} onRetry={reload} />;
   if (items.length === 0) {
+    const latestOrder = orders[0];
     return (
-      <TopicEmptyState
-        title="No enrollments yet"
-        description="Explore our catalog to enroll in your first course."
-        action={
-          <Button
-            nativeButton={false}
-            render={<Link href="/courses" />}
-            className="bg-indigo-600 text-white hover:bg-indigo-700"
-          >
-            Browse Courses
-          </Button>
-        }
-      />
+      <div className="space-y-4">
+        <TopicEmptyState
+          title="No enrollments yet"
+          description="Explore our catalog to enroll in your first course, or refresh if you just completed checkout."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={reload}
+              >
+                <RefreshCw className="h-4 w-4" />
+                Refresh Enrollments
+              </Button>
+              <Button
+                nativeButton={false}
+                render={<Link href="/courses" />}
+                className="bg-indigo-600 text-white hover:bg-indigo-700"
+              >
+                Browse Courses
+              </Button>
+            </div>
+          }
+        />
+
+        {orders.length > 0 && (
+          <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-900">
+            <p className="font-semibold">
+              {orders.length} course {orders.length === 1 ? "order" : "orders"}{" "}
+              found (latest status:{" "}
+              <span className="capitalize">
+                {latestOrder?.status ?? "pending"}
+              </span>
+              )
+            </p>
+            <p className="mt-1 text-amber-800">
+              Enrollments are created on the backend after Stripe confirms your
+              checkout webhook (<code>/api/v1/stripe/webhook</code>). If you
+              just paid in local development, make sure Stripe webhook forwarding
+              is active on your backend and click{" "}
+              <strong>Refresh Enrollments</strong>.
+            </p>
+          </div>
+        )}
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <DashboardListToolbar
-        search={search}
-        onSearchChange={(v) => {
-          setSearch(v);
-          setPage(1);
-        }}
-        searchPlaceholder="Search enrolled courses..."
-        filterValue={statusFilter}
-        onFilterChange={(v) => {
-          setStatusFilter(v);
-          setPage(1);
-        }}
-        filterOptions={[
-          { label: "All Statuses", value: "all" },
-          { label: "Active", value: "active" },
-          { label: "Completed", value: "completed" },
-        ]}
-        totalCount={filtered.length}
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex-1">
+          <DashboardListToolbar
+            search={search}
+            onSearchChange={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
+            searchPlaceholder="Search enrolled courses..."
+            filterValue={statusFilter}
+            onFilterChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
+            filterOptions={[
+              { label: "All Statuses", value: "all" },
+              { label: "Active", value: "active" },
+              { label: "Enrolled", value: "enrolled" },
+              { label: "Completed", value: "completed" },
+            ]}
+            totalCount={filtered.length}
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={reload}
+          className="shrink-0 bg-white"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Refresh
+        </Button>
+      </div>
 
       {pagedItems.length === 0 ? (
         <TopicEmptyState
@@ -129,15 +204,25 @@ export function StudentEnrollmentsTopic() {
             return (
               <Card
                 key={getItemKey(item, index, "enrollment")}
-                className="border bg-white shadow-xs"
+                className="overflow-hidden border bg-white pt-0 shadow-xs"
               >
+                {item.course?.thumbnail && (
+                  <div className="h-36 w-full overflow-hidden bg-slate-900">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.course.thumbnail}
+                      alt={item.course?.title ?? "Enrolled Course"}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                )}
                 <CardContent className="space-y-3 p-5">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold text-slate-900">
                       {item.course?.title ?? "Enrolled Course"}
                     </h3>
                     {item.status && (
-                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium capitalize text-indigo-700">
+                      <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium capitalize text-indigo-700">
                         {item.status}
                       </span>
                     )}
@@ -670,98 +755,587 @@ export function StudentPaymentsTopic() {
   );
 }
 
-export function StudentApplyTeacherTopic() {
+function ApplicationDetailsSummary({
+  application,
+}: {
+  application: StoredTeacherApplication;
+}) {
+  const hasDetails =
+    application.expertise.length > 0 ||
+    application.qualifications.length > 0 ||
+    application.bio.length > 0;
+
+  if (!hasDetails) {
+    return null;
+  }
+
+  const submittedDate = application.submittedAt
+    ? new Date(application.submittedAt)
+    : null;
+  const formattedDate =
+    submittedDate && !Number.isNaN(submittedDate.getTime())
+      ? submittedDate.toLocaleDateString()
+      : null;
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border/80 bg-slate-50/70 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Submitted Application Details
+        </p>
+        {formattedDate && (
+          <span className="text-xs text-muted-foreground">
+            Submitted on {formattedDate}
+          </span>
+        )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {application.expertise.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">Expertise</p>
+            <div className="flex flex-wrap gap-1.5">
+              {application.expertise.map((skill, idx) => (
+                <span
+                  key={`${skill}-${idx}`}
+                  className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200/70"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-1">
+          <p className="text-xs font-medium text-muted-foreground">
+            Experience
+          </p>
+          <p className="text-sm font-semibold text-slate-900">
+            {application.experienceYears}{" "}
+            {application.experienceYears === 1 ? "year" : "years"}
+          </p>
+        </div>
+      </div>
+
+      {application.qualifications && (
+        <div className="space-y-1">
+          <p className="text-xs font-medium text-muted-foreground">
+            Qualifications
+          </p>
+          <p className="text-sm text-slate-800">{application.qualifications}</p>
+        </div>
+      )}
+
+      {application.bio && (
+        <div className="space-y-1">
+          <p className="text-xs font-medium text-muted-foreground">
+            Teaching Bio
+          </p>
+          <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
+            {application.bio}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function StudentApplyTeacherTopic({
+  user,
+}: {
+  user?: UserProfile | null;
+}) {
+  const router = useRouter();
+  const { user: authUser, refetch } = useAuth();
+  const currentUser = user ?? authUser;
+
+  const [expertiseText, setExpertiseText] = useState("");
+  const [experienceYears, setExperienceYears] = useState("1");
+  const [qualifications, setQualifications] = useState("");
   const [bio, setBio] = useState("");
-  const [expertise, setExpertise] = useState("");
-  const [experience, setExperience] = useState("1");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [allowReapply, setAllowReapply] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const loadApplication = useCallback(async () => {
+    const stored = getStoredTeacherApplication(currentUser);
+    if (currentUser?.role === "student") {
+      try {
+        const overview = await dashboardService.getOverview("student");
+        const fromServer = extractApplicationFromOverview(overview);
+        if (fromServer) {
+          const merged: StoredTeacherApplication = {
+            ...stored,
+            ...fromServer,
+            expertise:
+              fromServer.expertise.length > 0
+                ? fromServer.expertise
+                : (stored?.expertise ?? []),
+            experienceYears:
+              fromServer.experienceYears > 0 || !stored
+                ? fromServer.experienceYears
+                : stored.experienceYears,
+            qualifications:
+              fromServer.qualifications || stored?.qualifications || "",
+            bio: fromServer.bio || stored?.bio || "",
+          };
+          saveStoredTeacherApplication(currentUser, merged);
+          return merged;
+        }
+      } catch {
+        // Keep locally saved application if student overview has no application metadata.
+      }
+    }
+    return stored;
+  }, [currentUser]);
+
+  const {
+    data: application,
+    setData: setApplication,
+    loading: loadingApplication,
+    reload,
+  } = useAsyncData<StoredTeacherApplication | null>(
+    loadApplication,
+    null,
+    "Unable to load application status.",
+  );
+
+  const parsedExpertise = parseExpertiseList(expertiseText);
+  const bioLength = bio.trim().length;
+  const qualificationsLength = qualifications.trim().length;
+
+  const handleRefreshStatus = async () => {
+    setCheckingStatus(true);
+    try {
+      await refetch();
+      reload();
+      router.refresh();
+      toast.success("Application status refreshed.");
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
+
+  const handleStartReapply = () => {
+    if (application) {
+      setExpertiseText(application.expertise.join(", "));
+      setExperienceYears(String(application.experienceYears ?? 1));
+      setQualifications(application.qualifications);
+      setBio(application.bio);
+    }
+    setServerError(null);
+    setAllowReapply(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError(null);
+
+    if (parsedExpertise.length === 0) {
+      setServerError("Please add at least 1 area of expertise.");
+      return;
+    }
+    if (parsedExpertise.length > 10) {
+      setServerError("You can add up to 10 expertise areas.");
+      return;
+    }
+    if (qualificationsLength < 10) {
+      setServerError("Qualifications must be at least 10 characters.");
+      return;
+    }
+    if (bioLength < 30) {
+      setServerError("Bio must be at least 30 characters.");
+      return;
+    }
+
+    const payload = {
+      bio: bio.trim(),
+      expertise: parsedExpertise,
+      experienceYears: Number(experienceYears) || 0,
+      qualifications: qualifications.trim(),
+    };
+
     setIsSubmitting(true);
     try {
-      const res = await dashboardService.submitTeacherApplication({
-        bio: bio.trim(),
-        expertise: expertise.trim(),
-        experience: Number(experience) || 0,
-      });
-      toast.success(res.message || "Teacher application submitted!");
-      setBio("");
-      setExpertise("");
-      setExperience("1");
+      const res = await dashboardService.submitTeacherApplication(payload);
+      const saved =
+        normalizeTeacherApplication(res.data, {
+          ...payload,
+          status: "pending",
+          submittedAt: new Date().toISOString(),
+        }) ?? {
+          ...payload,
+          status: "pending",
+          submittedAt: new Date().toISOString(),
+        };
+
+      saveStoredTeacherApplication(currentUser, saved);
+      setApplication(saved);
+      setAllowReapply(false);
+      toast.success(
+        res.message || "Teacher application submitted for admin approval!",
+      );
+      router.refresh();
     } catch (err) {
       if (err instanceof ApiError) {
         const msg = err.errors?.length
           ? `${err.message}: ${err.errors.map((x) => x.message).join(", ")}`
           : err.message;
+
+        if (
+          /already.*(pending|applied|application|submitted|teacher)/i.test(
+            msg,
+          ) ||
+          /pending.*application/i.test(msg)
+        ) {
+          const pendingRecord: StoredTeacherApplication = {
+            ...payload,
+            status: "pending",
+            submittedAt: new Date().toISOString(),
+          };
+          saveStoredTeacherApplication(currentUser, pendingRecord);
+          setApplication(pendingRecord);
+          setAllowReapply(false);
+          toast.info(msg);
+          router.refresh();
+          return;
+        }
+
+        setServerError(msg);
         toast.error(msg);
       } else {
-        toast.error("Unable to submit application.");
+        const msg = "Unable to submit application.";
+        setServerError(msg);
+        toast.error(msg);
       }
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  if (loadingApplication) {
+    return <TopicLoadingSkeleton />;
+  }
+
+  const normalizedStatus = (application?.status ?? "").toLowerCase();
+  const isApprovedTeacher =
+    currentUser?.role === "teacher" || normalizedStatus === "approved";
+
+  if (isApprovedTeacher) {
+    return (
+      <Card className="border border-border/80 bg-white shadow-xs">
+        <CardHeader className="border-b border-border/60 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base font-semibold text-slate-900">
+              Teacher Application Approved
+            </CardTitle>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Approved
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Your instructor account is active. You do not need to submit another
+            teacher application.
+          </p>
+        </CardHeader>
+
+        <CardContent className="space-y-5 pt-6">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-900">
+            You are already approved as a Teacher on LearnHub. Set up your
+            public Teacher Profile or start building your courses.
+          </div>
+
+          {application && (
+            <ApplicationDetailsSummary application={application} />
+          )}
+
+          <div className="flex flex-wrap gap-2.5 border-t border-border/60 pt-4">
+            {currentUser?.role === "teacher" ? (
+              <>
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/dashboard?tab=teacher-profile" />}
+                  className="bg-indigo-600 text-white hover:bg-indigo-700"
+                >
+                  Open Teacher Profile
+                </Button>
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  render={<Link href="/dashboard?tab=my-courses" />}
+                >
+                  Manage My Courses
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleRefreshStatus}
+                disabled={checkingStatus}
+              >
+                {checkingStatus ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Refreshing...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-4 w-4" />
+                    Refresh Account Role
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (application && normalizedStatus !== "rejected") {
+    return (
+      <Card className="border border-border/80 bg-white shadow-xs">
+        <CardHeader className="border-b border-border/60 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base font-semibold text-slate-900">
+              Teacher Application Status
+            </CardTitle>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-200/80">
+              <Clock className="h-3.5 w-3.5" />
+              Pending Admin Approval
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            You have already submitted your teacher application. Please wait for
+            an admin to review your request.
+          </p>
+        </CardHeader>
+
+        <CardContent className="space-y-5 pt-6">
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3.5 text-xs leading-relaxed text-amber-900">
+            <p className="font-semibold">Application under review</p>
+            <p className="mt-1 text-amber-800">
+              Duplicate applications are disabled while your request is pending.
+              Once approved by an admin, your account upgrades to Teacher so you
+              can create your public Teacher Profile and publish courses.
+            </p>
+          </div>
+
+          <ApplicationDetailsSummary application={application} />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+            <p className="text-xs text-muted-foreground">
+              Already reviewed by an admin? Refresh to sync your updated role.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleRefreshStatus}
+              disabled={checkingStatus}
+            >
+              {checkingStatus ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Checking...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-4 w-4" />
+                  Check Status
+                </>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (application && normalizedStatus === "rejected" && !allowReapply) {
+    const reason = application.reviewNote || application.rejectionReason;
+    return (
+      <Card className="border border-border/80 bg-white shadow-xs">
+        <CardHeader className="border-b border-border/60 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base font-semibold text-slate-900">
+              Teacher Application Reviewed
+            </CardTitle>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200/80">
+              <AlertCircle className="h-3.5 w-3.5" />
+              Rejected
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Your previous application was not approved. You can update your
+            details and submit a revised application.
+          </p>
+        </CardHeader>
+
+        <CardContent className="space-y-5 pt-6">
+          {reason && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+              <span className="font-semibold">Admin feedback:</span> {reason}
+            </div>
+          )}
+
+          <ApplicationDetailsSummary application={application} />
+
+          <div className="flex justify-end border-t border-border/60 pt-4">
+            <Button
+              type="button"
+              onClick={handleStartReapply}
+              className="bg-indigo-600 text-white hover:bg-indigo-700"
+            >
+              Update & Re-apply
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
-    <Card className="border bg-white shadow-xs">
-      <CardHeader>
-        <CardTitle className="text-base">
+    <Card className="border border-border/80 bg-white shadow-xs">
+      <CardHeader className="border-b border-border/60 pb-4">
+        <CardTitle className="text-base font-semibold text-slate-900">
           Apply to Become an Instructor
         </CardTitle>
+        <p className="text-xs text-muted-foreground">
+          Share your expertise and teaching background. Once approved by an
+          admin, you can create your public Teacher Profile and publish courses.
+        </p>
       </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
+
+      <CardContent className="pt-6">
+        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+          {serverError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
+            >
+              {serverError}
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="teacher-expertise">
+                  Expertise (comma separated)
+                </Label>
+                <span
+                  className={`text-[11px] ${
+                    parsedExpertise.length > 10
+                      ? "font-medium text-destructive"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {parsedExpertise.length}/10
+                </span>
+              </div>
+              <Input
+                id="teacher-expertise"
+                required
+                placeholder="React, TypeScript, Node.js"
+                value={expertiseText}
+                onChange={(e) => setExpertiseText(e.target.value)}
+              />
+              {parsedExpertise.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {parsedExpertise.slice(0, 10).map((item, idx) => (
+                    <span
+                      key={`${item}-${idx}`}
+                      className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="teacher-experienceYears">
+                Years of experience
+              </Label>
+              <Input
+                id="teacher-experienceYears"
+                type="number"
+                min="0"
+                required
+                value={experienceYears}
+                onChange={(e) => setExperienceYears(e.target.value)}
+              />
+            </div>
+          </div>
+
           <div className="space-y-1.5">
-            <Label htmlFor="teacher-expertise">Area of expertise</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="teacher-qualifications">Qualifications</Label>
+              <span
+                className={`text-xs font-medium ${
+                  qualificationsLength >= 10
+                    ? "text-emerald-600"
+                    : "text-slate-400"
+                }`}
+              >
+                {qualificationsLength}/10 min characters
+              </span>
+            </div>
             <Input
-              id="teacher-expertise"
+              id="teacher-qualifications"
               required
-              placeholder="e.g. Full-Stack Web Development, Data Science"
-              value={expertise}
-              onChange={(e) => setExpertise(e.target.value)}
+              minLength={10}
+              placeholder="e.g. B.Sc. in Computer Science, 4+ years industry experience"
+              value={qualifications}
+              onChange={(e) => setQualifications(e.target.value)}
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="teacher-experience">Years of experience</Label>
-            <Input
-              id="teacher-experience"
-              type="number"
-              min="0"
-              required
-              value={experience}
-              onChange={(e) => setExperience(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="teacher-bio">Teaching bio</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="teacher-bio">Teaching bio</Label>
+              <span
+                className={`text-[11px] ${
+                  bioLength >= 30
+                    ? "font-medium text-emerald-600"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {bioLength}/30 min characters
+              </span>
+            </div>
             <textarea
               id="teacher-bio"
               rows={4}
               required
-              placeholder="Tell us about your background and what courses you want to teach..."
+              placeholder="Tell us about your teaching experience, projects, and the courses you want to teach (at least 30 characters)..."
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
           </div>
 
-          <Button
-            type="submit"
-            disabled={isSubmitting}
-            className="bg-indigo-600 text-white hover:bg-indigo-700"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Submitting...
-              </>
-            ) : (
-              "Submit Application"
-            )}
-          </Button>
+          <div className="flex justify-end border-t border-border/60 pt-4">
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="bg-indigo-600 text-white hover:bg-indigo-700"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Submitting...
+                </>
+              ) : (
+                "Submit Application"
+              )}
+            </Button>
+          </div>
         </form>
       </CardContent>
     </Card>

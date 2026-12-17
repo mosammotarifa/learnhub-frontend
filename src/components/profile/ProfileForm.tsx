@@ -135,6 +135,21 @@ export function ProfileForm() {
             ? `${error.message}: ${detailMessages.join(", ")}`
             : error.message || "Failed to update profile";
 
+        const isPhoneUnsupported = combinedMessage
+          .toLowerCase()
+          .includes('"phone"');
+
+        if (isPhoneUnsupported) {
+          const hint =
+            "The backend PATCH /api/v1/users/me endpoint does not accept 'phone' yet. Add 'phone' to your backend updateProfile validation schema and controller to save phone numbers.";
+          setError("phone", {
+            message: "Backend updateProfile schema does not allow phone yet.",
+          });
+          setServerError(hint);
+          toast.error(hint);
+          return;
+        }
+
         setServerError(combinedMessage);
         toast.error(combinedMessage);
         return;

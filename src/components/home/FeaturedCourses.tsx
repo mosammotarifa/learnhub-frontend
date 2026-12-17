@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Layers } from "lucide-react";
 
 import { useAsyncData } from "@/hooks/use-async-data";
+import { getItemKey } from "@/lib/response-utils";
 import { courseService } from "@/services/course.service";
 import type { Category, Course } from "@/types/course.type";
 
@@ -39,9 +40,9 @@ export function FeaturedCourses() {
             Popular Categories
           </div>
           <div className="flex flex-wrap gap-2.5">
-            {categories.slice(0, 8).map((cat) => (
+            {categories.map((cat, idx) => (
               <Link
-                key={cat.id}
+                key={getItemKey(cat, idx, "home-cat")}
                 href="/courses"
                 className="rounded-full border border-border/80 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
               >
@@ -109,7 +110,7 @@ export function FeaturedCourses() {
         </Card>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {courses.map((course) => {
+          {courses.map((course, idx) => {
             const instructor =
               course.teacher?.name ??
               course.instructor?.name ??
@@ -118,7 +119,7 @@ export function FeaturedCourses() {
 
             return (
               <Card
-                key={course.id}
+                key={getItemKey(course, idx, "home-course")}
                 className="group flex flex-col overflow-hidden border border-border/80 bg-white pt-0 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="relative h-44 w-full overflow-hidden bg-slate-900">
@@ -158,9 +159,9 @@ export function FeaturedCourses() {
                       {course.title}
                     </Link>
 
-                    {course.description && (
+                    {(course.subtitle || course.description) && (
                       <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
-                        {course.description}
+                        {course.subtitle || course.description}
                       </p>
                     )}
                   </div>

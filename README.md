@@ -1,6 +1,6 @@
 # LearnHub — Frontend
 
-> A modern, responsive Learning Management System (LMS) frontend built with Next.js (App Router), React, TypeScript, Tailwind CSS, Base UI, and Better Auth.
+> A modern, responsive Learning Management System (LMS) frontend built with Next.js (App Router), React, TypeScript, Tailwind CSS, Base UI, Recharts, and Better Auth.
 
 ---
 
@@ -8,9 +8,9 @@
 
 LearnHub is an online learning platform connecting **Students**, **Teachers**, and **Administrators**.
 
-- **Students:** Discover courses, filter/search/sort the catalog, save courses to a wishlist, enroll/checkout via Stripe, track enrollments, view orders and payments, and apply to become a teacher.
-- **Teachers:** Create course drafts, manage personal courses, submit courses for admin review, publish/archive/delete courses, and monitor their teaching overview.
-- **Admins:** View platform overview metrics, manage users (suspend/activate), review teacher applications, moderate pending courses, manage categories, and monitor all enrollments, orders, and payments.
+- **Students:** Browse, search, filter, and sort published courses; inspect course details, curriculum, and instructor profiles; manage wishlists; enroll via Stripe Checkout; track lesson completion in the Learning Player; post/edit/delete course reviews; view orders and payments; and apply to become a teacher.
+- **Teachers:** Create and submit an instructor profile for admin approval; create, edit, delete, restore, submit, publish, and archive courses; build course sections and lessons; and monitor teaching analytics.
+- **Admins:** View platform analytics charts; manage users (suspend/activate); approve or reject teacher applications and teacher profiles (with required rejection reasons); moderate pending/all courses; manage categories; and monitor all enrollments, orders, and payments.
 
 The frontend communicates with the LearnHub Express/REST backend (`/api/v1`) and Better Auth (`/api/auth`).
 
@@ -26,8 +26,8 @@ The frontend communicates with the LearnHub Express/REST backend (`/api/v1`) and
 - **Icons:** Lucide React (`^1.92.0`)
 - **Forms & Validation:** React Hook Form (`^7.93.0`), `@hookform/resolvers`, Zod (`^4.6.7`)
 - **Authentication:** Better Auth (`^1.7.30`)
+- **Charts:** Recharts (`^3.11.3`)
 - **Notifications:** Sonner (`^2.0.8`)
-- **Charts (installed for analytics expansion):** Recharts (`^3.11.3`)
 
 ---
 
@@ -66,30 +66,32 @@ npm run lint    # Run ESLint
 
 | Route | File | Description |
 |---|---|---|
-| `/` | `src/app/page.tsx` | Home page with midnight hero, live categories & featured courses (`FeaturedCourses`), 3-step workflow, and CTA banner. |
-| `/about` | `src/app/about/page.tsx` | About page covering mission, approach, platform pillars, and role guides. |
-| `/courses` | `src/app/courses/page.tsx` | Standalone course catalog with debounced search, category/level/price filters, sorting, pagination, wishlist toggle, and **Add Course** modal. |
-| `/courses/[slug]` | `src/app/courses/[slug]/page.tsx` | Course detail view with curriculum sections, student reviews, and checkout/enrollment trigger. |
+| `/` | `src/app/page.tsx` | Home page with hero, auth-aware CTAs (`HomeHeroActions`), live categories & featured courses (`FeaturedCourses`), 3-step workflow, and CTA banner. |
+| `/about` | `src/app/about/page.tsx` | About page with mission, pillars, and auth/role-aware role cards and CTAs (`AboutDynamicSections`). |
+| `/courses` | `src/app/courses/page.tsx` | Standalone course catalog (`CoursesCatalog`) with debounced search, category/level/price filters, sorting, pagination, wishlist toggle, and **Add Course** modal (`CourseFormDialog`). |
+| `/courses/[slug]` | `src/app/courses/[slug]/page.tsx` | Course detail view (`CourseDetailView`) showing subtitle, metadata, learning outcomes, requirements, curriculum, instructor profile link, Stripe checkout button, and student reviews CRUD (`CourseReviewsSection`). |
+| `/teachers` | `src/app/teachers/page.tsx` | Searchable directory of approved instructors (`TeachersDirectory`). |
+| `/teachers/[teacherId]` | `src/app/teachers/[teacherId]/page.tsx` | Instructor profile page (`TeacherPublicProfile`) showing headline, bio, expertise, qualifications, experience, social links, and published courses (publicly visible once approved; previewable by admins and the profile owner). |
 | `/login` | `src/app/login/page.tsx` | Framed studio login page (`AuthShell` + `LoginForm`). |
 | `/register` | `src/app/register/page.tsx` | Framed studio registration page (`AuthShell` + `RegisterForm` with live password guidance). |
+| `*` (404) | `src/app/not-found.tsx` | Custom Not Found page with navigation back home or to courses. |
 
-### Protected Pages
+### Protected & Checkout Pages
 
 | Route | File | Description |
 |---|---|---|
-| `/profile` | `src/app/profile/page.tsx` | User profile page (`ProfileForm`) to edit `name` and `image` (`PATCH /api/v1/users/me`); `email`, `role`, and `phone` are displayed as read-only. |
-| `/dashboard` | `src/app/dashboard/page.tsx` | Role-aware workspace with a collapsible sidebar (`DashboardSidebar`) and main topic view (`DashboardShell`) synced via `?tab=<topic>`. |
+| `/profile` | `src/app/profile/page.tsx` | User profile page (`ProfileForm`) to edit `name`, `phone`, and `image` (`PATCH /api/v1/users/me`); `email` and `role` are read-only. *(Note: `phone` persistence requires backend `updateProfile` support.)* |
+| `/dashboard` | `src/app/dashboard/page.tsx` | Role-aware dashboard with collapsible sidebar (`DashboardSidebar`) and main topic view (`DashboardShell`) synced via `?tab=<topic>`. Includes Recharts analytics (`OverviewTopic`), search, filters, and pagination (`DashboardTableControls`). |
+| `/dashboard/courses/[courseId]` | `src/app/dashboard/courses/[courseId]/page.tsx` | Teacher Curriculum Builder (`CurriculumManager`) for creating, editing, and deleting course sections and lessons. |
+| `/learn/[courseId]` | `src/app/learn/[courseId]/page.tsx` | Student Learning Player (`CoursePlayer`) with section/lesson sidebar, video & text rendering, previous/next navigation, and lesson completion toggles (`PATCH /lesson-progress/:lessonId`). |
+| `/payment/success`, `/payments/success` | `src/app/payment/success/page.tsx` | Stripe Checkout success page (`PaymentStatusView`) refreshing enrollments and payment status. |
+| `/payment/cancel`, `/payments/cancel` | `src/app/payment/cancel/page.tsx` | Stripe Checkout cancellation page (`PaymentStatusView`). |
 
 ### Dashboard Topics by Role (`/dashboard`)
 
-- **Student:** `Overview`, `My Enrollments`, `Wishlist`, `Orders`, `Payments`, `Become a Teacher`
-- **Teacher:** `Overview`, `My Courses` (create, preview, submit, publish, archive, delete)
-- **Admin:** `Overview`, `Users` (suspend/activate), `Teacher Applications` (approve/reject), `Course Moderation` (approve/reject), `Categories` (create/delete), `All Enrollments`, `All Orders`, `All Payments`
-
-### Navigation & Shared UI
-
-- **`Navbar` (`src/components/shared/Navbar.tsx`):** Sticky top navigation (`Home`, `Courses`, `About`) with active route highlighting, Login/Get Started buttons for guests, and a user avatar dropdown (`Dashboard`, `Profile`, `Log out`) when signed in.
-- **`Footer` (`src/components/shared/Footer.tsx`):** Platform & quick-start links, inline SVG social icons, and support email.
+- **Student:** `Overview` (with Recharts chart), `My Enrollments` (with **Continue Learning** → `/learn/[courseId]`), `Wishlist` (course cards with **View Course** & **Enroll Now**), `Orders`, `Payments`, `Become a Teacher`
+- **Teacher:** `Overview` (with Recharts chart), `My Courses` (summary pills, thumbnails, status badges, **Edit**, **Curriculum**, **Preview**, **Submit for Review**, **Publish**, **Archive**, **Restore**, **Delete**), `Teacher Profile` (3-step workflow: create `POST /teacher-profiles/me`, update `PATCH /teacher-profiles/me`, submit `PATCH /teacher-profiles/me/submit`, and view approval/rejection status)
+- **Admin:** `Overview` (with Recharts chart), `Users` (search, role/status filter, suspend/activate), `Teacher Applications` (approve/reject), `Teacher Profiles` (approve/reject with required `rejectionReason`), `Course Moderation` (approve/reject with `rejectionReason`), `Categories` (create, edit, activate/deactivate, restore, delete), `All Enrollments`, `All Orders`, `All Payments`
 
 ---
 
@@ -102,28 +104,48 @@ learnhub-frontend/
 ├── eslint.config.mjs
 ├── next.config.ts
 ├── package.json
+├── README.md
 ├── tsconfig.json
 └── src/
     ├── app/
     │   ├── favicon.ico
     │   ├── globals.css
     │   ├── layout.tsx
-    │   ├── page.tsx                        # Home page
+    │   ├── not-found.tsx
+    │   ├── page.tsx
     │   ├── about/
-    │   │   └── page.tsx                    # About page
+    │   │   └── page.tsx
     │   ├── courses/
-    │   │   ├── page.tsx                    # Courses catalog page
+    │   │   ├── page.tsx
     │   │   └── [slug]/
-    │   │       └── page.tsx                # Course detail page
+    │   │       └── page.tsx
     │   ├── dashboard/
-    │   │   └── page.tsx                    # Role-based dashboard
+    │   │   ├── page.tsx
+    │   │   └── courses/
+    │   │       └── [courseId]/
+    │   │           └── page.tsx
+    │   ├── learn/
+    │   │   └── [courseId]/
+    │   │       └── page.tsx
     │   ├── login/
-    │   │   └── page.tsx                    # Sign in page
+    │   │   └── page.tsx
+    │   ├── payment/
+    │   │   ├── cancel/page.tsx
+    │   │   └── success/page.tsx
+    │   ├── payments/
+    │   │   ├── cancel/page.tsx
+    │   │   └── success/page.tsx
     │   ├── profile/
-    │   │   └── page.tsx                    # User profile page
-    │   └── register/
-    │       └── page.tsx                    # Sign up page
+    │   │   └── page.tsx
+    │   ├── register/
+    │   │   └── page.tsx
+    │   └── teachers/
+    │       ├── page.tsx
+    │       └── [teacherId]/
+    │           └── page.tsx
     ├── components/
+    │   ├── about/
+    │   │   └── AboutDynamicSections.tsx
     │   ├── auth/
     │   │   ├── AuthShell.tsx
     │   │   ├── LoginForm.tsx
@@ -131,25 +153,38 @@ learnhub-frontend/
     │   ├── courses/
     │   │   ├── AddCourseDialog.tsx
     │   │   ├── CourseDetailView.tsx
+    │   │   ├── CourseReviewsSection.tsx
     │   │   └── CoursesCatalog.tsx
     │   ├── dashboard/
+    │   │   ├── CurriculumManager.tsx
     │   │   ├── dashboard-topics.ts
     │   │   ├── DashboardShell.tsx
     │   │   ├── DashboardSidebar.tsx
     │   │   └── topics/
+    │   │       ├── AdminTeacherProfilesTopic.tsx
     │   │       ├── AdminTopics.tsx
+    │   │       ├── DashboardTableControls.tsx
     │   │       ├── OverviewTopic.tsx
     │   │       ├── StudentTopics.tsx
+    │   │       ├── TeacherProfileTopic.tsx
     │   │       ├── TeacherTopics.tsx
     │   │       └── TopicState.tsx
     │   ├── home/
-    │   │   └── FeaturedCourses.tsx
+    │   │   ├── FeaturedCourses.tsx
+    │   │   └── HomeHeroActions.tsx
+    │   ├── learn/
+    │   │   └── CoursePlayer.tsx
+    │   ├── payment/
+    │   │   └── PaymentStatusView.tsx
     │   ├── profile/
     │   │   └── ProfileForm.tsx
     │   ├── shared/
     │   │   ├── Footer.tsx
     │   │   ├── Navbar.tsx
     │   │   └── UserAvatar.tsx
+    │   ├── teachers/
+    │   │   ├── TeacherPublicProfile.tsx
+    │   │   └── TeachersDirectory.tsx
     │   └── ui/
     │       ├── button.tsx
     │       ├── card.tsx
@@ -167,60 +202,29 @@ learnhub-frontend/
     │   ├── auth.service.ts
     │   ├── course.service.ts
     │   ├── dashboard.service.ts
-    │   └── profile.service.ts
+    │   ├── profile.service.ts
+    │   └── teacher-profile.service.ts
     ├── types/
     │   ├── api.type.ts
     │   ├── auth.type.ts
     │   ├── course.type.ts
     │   ├── dashboard.type.ts
-    │   └── profile.type.ts
+    │   ├── profile.type.ts
+    │   └── teacher-profile.type.ts
     └── validations/
         ├── auth.validation.ts
         ├── course.validation.ts
-        └── profile.validation.ts
+        ├── profile.validation.ts
+        └── teacher-profile.validation.ts
 ```
 
 ---
 
-## 6. What Is Left To Do
+## 6. Remaining Optional / Backend-Dependent Items
 
-### High-Priority Core LMS Flows
-
-1. **Learning Player & Lesson Progress UI**
-   - Build a dedicated learning interface (e.g. `/learn/[courseId]` or `/courses/[slug]/learn`) wired to:
-     - `GET /lessons/course/:courseId`, `GET /lessons/learning/section/:sectionId`, `GET /lessons/learning/:lessonId`
-     - `PATCH /lesson-progress/:lessonId` and `GET /lesson-progress/course/:courseId`
-   - Support lesson content display, previous/next lesson navigation, and mark complete/incomplete toggles.
-
-2. **Teacher Curriculum & Course Editing**
-   - Add **Edit Course** (`PATCH /courses/:courseId`) and **Restore Course** (`PATCH /courses/:courseId/restore`) actions in `TeacherTopics.tsx`.
-   - Build a **Section & Lesson Management** UI for teachers (`POST/PATCH/DELETE /sections/...`, `POST/GET/PATCH/DELETE /lessons/section/:sectionId` and `/:lessonId`).
-
-3. **Student Course Reviews (Create / Edit / Delete)**
-   - Add review submission, editing, and deletion forms on `CourseDetailView.tsx` or the learning page using `POST /reviews/course/:courseId`, `PATCH /reviews/:reviewId`, and `DELETE /reviews/:reviewId`.
-
-4. **Stripe Checkout Success & Cancel Pages**
-   - Add `/payment/success` and `/payment/cancel` pages so Stripe redirects land cleanly, confirm enrollment state, and route back to `/dashboard?tab=enrollments`.
-
-### Auth, Profile & Navigation Polish
-
-5. **Forgot Password / Reset Password & 404 Page**
-   - Add `/forgot-password` and `/reset-password` flows via Better Auth.
-   - Add `src/app/not-found.tsx` for unknown routes.
-   - Update `Footer.tsx` `"Become a Teacher"` link from `/teacher/apply` to `/dashboard?tab=apply-teacher` (or create `/teacher/apply`).
-
-6. **Editable Phone Number on `/profile` (Requires Backend Update)**
-   - Currently `PATCH /api/v1/users/me` on the backend only validates `name` and `image` (`.strict()`), so `phone` is read-only on `/profile`.
-   - Add `phone` to the backend validator/controller if users should be able to update their phone number, then re-enable it in `ProfileForm.tsx`.
-
-### Dashboard & Admin Enhancements
-
-7. **Search, Filters, Pagination & Charts in Dashboard**
-   - Add search/filter/pagination controls to Admin `Users`, `Orders`, `Payments`, and `Enrollments` tables.
-   - Add `PATCH /categories/:categoryId`, `PATCH /categories/:categoryId/status`, and `PATCH /categories/:categoryId/restore` UI actions in `AdminCategoriesTopic`.
-   - Add optional rejection reason/feedback input when admins reject teacher applications or courses.
-   - Add Recharts visualizations to `OverviewTopic.tsx` for Admin/Teacher analytics.
-
-8. **Testing & Production Build Verification**
-   - Add confirmation dialogs for destructive actions (delete course, delete category, suspend user).
-   - Run full end-to-end tests against the running backend and verify `npm run build` in your deployment environment.
+1. **Phone Persistence on `/profile` (Backend):**
+   - `PATCH /api/v1/users/me` currently rejects `"phone"` (`Unrecognized key: "phone"`). Add `phone` to your backend `updateProfile` Zod validator and controller/DB update to persist phone numbers.
+2. **Forgot Password / Reset Password Pages:**
+   - Dedicated `/forgot-password` and `/reset-password` UI pages if password reset emails are enabled on Better Auth.
+3. **End-to-End Testing & Production Build:**
+   - Verify all Student, Teacher, Admin, and Stripe webhook flows end-to-end against your backend and run `npm run build` in your target deployment environment.

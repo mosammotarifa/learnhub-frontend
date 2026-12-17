@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import {
-  ArrowRight,
   BookOpen,
-  Compass,
-  GraduationCap,
   Layers,
   ShieldCheck,
   Sparkles,
-  Target,
   Users,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import {
+  AboutBottomCTA,
+  AboutRoleCards,
+} from "@/components/about/AboutDynamicSections";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const metadata: Metadata = {
@@ -45,33 +43,6 @@ const pillars = [
     title: "Dedicated Workspaces",
     description:
       "Students, teachers, and administrators each get focused dashboard tools tailored to what they need.",
-  },
-];
-
-const roles = [
-  {
-    icon: Compass,
-    title: "For Students",
-    description:
-      "Browse categorized courses, save favorites to your wishlist, enroll securely, and monitor lesson progress from your dashboard.",
-    href: "/courses",
-    cta: "Explore Courses",
-  },
-  {
-    icon: GraduationCap,
-    title: "For Teachers",
-    description:
-      "Apply to become an instructor, build multi-section courses, submit drafts for review, and publish to learners worldwide.",
-    href: "/dashboard?tab=apply-teacher",
-    cta: "Become a Teacher",
-  },
-  {
-    icon: Target,
-    title: "Our Standards",
-    description:
-      "Clear categories, transparent pricing, verified instructor profiles, and responsive feedback through student reviews.",
-    href: "/register",
-    cta: "Join LearnHub",
   },
 ];
 
@@ -178,74 +149,11 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* Roles Breakdown */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-6 md:grid-cols-3">
-          {roles.map(({ icon: Icon, title, description, href, cta }) => (
-            <Card
-              key={title}
-              className="flex flex-col justify-between border border-border/80 bg-white shadow-xs"
-            >
-              <CardContent className="flex flex-1 flex-col justify-between gap-6 p-6">
-                <div className="space-y-3">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <h3 className="text-lg font-semibold text-slate-900">
-                    {title}
-                  </h3>
-                  <p className="text-sm leading-6 text-muted-foreground">
-                    {description}
-                  </p>
-                </div>
+      {/* Auth & Role-Aware Cards */}
+      <AboutRoleCards />
 
-                <div>
-                  <Button
-                    variant="outline"
-                    nativeButton={false}
-                    render={<Link href={href} />}
-                  >
-                    {cta}
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* Bottom CTA */}
-      <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-slate-950 px-6 py-10 text-white shadow-lg sm:px-10 md:flex-row md:items-center">
-          <div className="space-y-2">
-            <h2 className="text-2xl font-bold tracking-tight">
-              Start your next chapter on LearnHub
-            </h2>
-            <p className="text-sm text-slate-300">
-              Browse available courses or create an account in less than a
-              minute.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Button
-              nativeButton={false}
-              render={<Link href="/courses" />}
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
-            >
-              Browse Courses
-            </Button>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/register" />}
-              className="border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-            >
-              Create Account
-            </Button>
-          </div>
-        </div>
-      </section>
+      {/* Auth-Aware Bottom CTA */}
+      <AboutBottomCTA />
     </main>
   );
 }

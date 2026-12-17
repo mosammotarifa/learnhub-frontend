@@ -8,11 +8,11 @@ import type {
   CourseReview,
   CourseSection,
   CreateCategoryInput,
-  CreateCourseInput,
+  CreateCourseBody,
   LessonInput,
   LessonItem,
   SectionInput,
-  UpdateCourseInput,
+  UpdateCourseBody,
 } from "@/types/course.type";
 
 function buildCourseQueryString(params: CourseQueryParams): string {
@@ -70,28 +70,28 @@ export const courseService = {
   },
 
   async getMyCourses() {
-    const res = await apiRequest<unknown>("/courses/my");
-    return normalizeListResponse<Course>(res, 50);
+    const res = await apiRequest<unknown>("/courses/my?page=1&limit=100");
+    return normalizeListResponse<Course>(res, 100);
   },
 
   async getPendingCourses() {
-    const res = await apiRequest<unknown>("/courses/admin/pending");
-    return normalizeListResponse<Course>(res, 50);
+    const res = await apiRequest<unknown>("/courses/admin/pending?page=1&limit=100");
+    return normalizeListResponse<Course>(res, 100);
   },
 
   async getAllAdminCourses() {
-    const res = await apiRequest<unknown>("/courses/admin/all");
-    return normalizeListResponse<Course>(res, 50);
+    const res = await apiRequest<unknown>("/courses/admin/all?page=1&limit=100");
+    return normalizeListResponse<Course>(res, 100);
   },
 
-  async createCourse(input: CreateCourseInput) {
+  async createCourse(input: CreateCourseBody) {
     return apiRequest<ApiResponse<Course>>("/courses", {
       method: "POST",
       body: input,
     });
   },
 
-  async updateCourse(courseId: string, input: UpdateCourseInput) {
+  async updateCourse(courseId: string, input: UpdateCourseBody) {
     return apiRequest<ApiResponse<Course>>(`/courses/${courseId}`, {
       method: "PATCH",
       body: input,
@@ -130,7 +130,10 @@ export const courseService = {
 
   async reviewCourse(
     courseId: string,
-    payload: { status: "approved" | "rejected" | "published"; feedback?: string },
+    payload: {
+      status: "approved" | "rejected" | "published";
+      rejectionReason?: string;
+    },
   ) {
     return apiRequest<ApiResponse<Course>>(`/courses/${courseId}/review`, {
       method: "PATCH",
@@ -140,8 +143,22 @@ export const courseService = {
 
   // Categories
   async getCategories() {
-    const res = await apiRequest<unknown>("/categories");
-    return normalizeListResponse<Category>(res, 50).items;
+    const firstRes = await apiRequest<unknown>("/categories?page=1&limit=100");
+    const first = normalizeListResponse<Category>(firstRes, 100);
+
+    if (first.pagination.totalPages <= 1) {
+      return first.items;
+    }
+
+    const restPages = await Promise.all(
+      Array.from({ length: first.pagination.totalPages - 1 }, (_, i) =>
+        apiRequest<unknown>(`/categories?page=${i + 2}&limit=100`).then(
+          (res) => normalizeListResponse<Category>(res, 100).items,
+        ),
+      ),
+    );
+
+    return [...first.items, ...restPages.flat()];
   },
 
   async createCategory(input: CreateCategoryInput) {

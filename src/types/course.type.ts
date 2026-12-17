@@ -1,13 +1,16 @@
 export type CourseLevel = "beginner" | "intermediate" | "advanced";
+
 export type CourseStatus =
   | "draft"
   | "pending"
-  | "published"
+  | "approved"
   | "rejected"
+  | "published"
   | "archived";
 
 export interface Category {
-  id: string;
+  id?: string;
+  _id?: string;
   name: string;
   slug?: string;
   status?: string;
@@ -16,21 +19,41 @@ export interface Category {
 
 export interface CourseInstructor {
   id?: string;
+  _id?: string;
   name?: string;
   image?: string | null;
 }
 
 export interface Course {
-  id: string;
+  id?: string;
+  _id?: string;
+  teacherId?: string;
+  categoryId?: string;
+
   title: string;
   slug: string;
-  description?: string | null;
-  thumbnail?: string | null;
+  subtitle?: string;
+  description: string;
+  thumbnail: string;
+
+  language?: string;
+  level: CourseLevel;
+
+  requirements?: string[];
+  learningOutcomes?: string[];
+
   price: number;
-  level?: CourseLevel | string | null;
-  status?: CourseStatus | string;
+  currency?: "usd";
+  duration?: number;
+
+  status?: CourseStatus;
+  rejectionReason?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  publishedAt?: string | null;
+
   isDeleted?: boolean;
-  categoryId?: string;
+
   category?: Category | null;
   teacher?: CourseInstructor | null;
   instructor?: CourseInstructor | null;
@@ -44,7 +67,8 @@ export interface Course {
 }
 
 export interface LessonItem {
-  id: string;
+  id?: string;
+  _id?: string;
   title: string;
   content?: string | null;
   description?: string | null;
@@ -58,7 +82,8 @@ export interface LessonItem {
 }
 
 export interface CourseSection {
-  id: string;
+  id?: string;
+  _id?: string;
   title: string;
   description?: string | null;
   order?: number;
@@ -66,7 +91,8 @@ export interface CourseSection {
 }
 
 export interface CourseReview {
-  id: string;
+  id?: string;
+  _id?: string;
   rating: number;
   comment?: string | null;
   createdAt?: string;
@@ -74,11 +100,13 @@ export interface CourseReview {
   userId?: string;
   student?: {
     id?: string;
+    _id?: string;
     name?: string;
     image?: string | null;
   } | null;
   user?: {
     id?: string;
+    _id?: string;
     name?: string;
     image?: string | null;
   } | null;
@@ -94,20 +122,40 @@ export interface CourseQueryParams {
   sort?: "newest" | "oldest" | "price_asc" | "price_desc" | "title_asc";
 }
 
-export interface CreateCourseInput {
-  title: string;
-  description: string;
+export interface CreateCourseBody {
   categoryId: string;
+  title: string;
+  slug: string;
+  subtitle: string;
+  description: string;
+  thumbnail: string;
+  language: string;
+  level: CourseLevel;
+  requirements: string[];
+  learningOutcomes: string[];
   price: number;
-  level?: CourseLevel;
-  thumbnail?: string | null;
+  duration: number;
 }
 
-export type UpdateCourseInput = Partial<CreateCourseInput>;
+export interface UpdateCourseBody {
+  categoryId?: string;
+  title?: string;
+  slug?: string;
+  subtitle?: string;
+  description?: string;
+  thumbnail?: string;
+  language?: string;
+  level?: CourseLevel;
+  requirements?: string[];
+  learningOutcomes?: string[];
+  price?: number;
+  duration?: number;
+}
 
 export interface CreateCategoryInput {
   name: string;
   slug?: string;
+  description?: string;
 }
 
 export interface SectionInput {

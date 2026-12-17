@@ -9,6 +9,7 @@ import {
   Receipt,
   ShieldCheck,
   Sparkles,
+  UserRound,
   Users,
   Video,
 } from "lucide-react";
@@ -22,8 +23,10 @@ export type DashboardTopicId =
   | "payments"
   | "apply-teacher"
   | "my-courses"
+  | "teacher-profile"
   | "users"
   | "applications"
+  | "teacher-profiles"
   | "course-reviews"
   | "categories"
   | "admin-enrollments"
@@ -89,6 +92,12 @@ export const TEACHER_TOPICS: DashboardTopic[] = [
     description: "Manage drafts, submissions, and published courses.",
     icon: Video,
   },
+  {
+    id: "teacher-profile",
+    label: "Teacher Profile",
+    description: "Manage your instructor profile visible to students and admins.",
+    icon: UserRound,
+  },
 ];
 
 export const ADMIN_TOPICS: DashboardTopic[] = [
@@ -109,6 +118,12 @@ export const ADMIN_TOPICS: DashboardTopic[] = [
     label: "Teacher Applications",
     description: "Review and approve instructor applications.",
     icon: GraduationCap,
+  },
+  {
+    id: "teacher-profiles",
+    label: "Teacher Profiles",
+    description: "Approve or reject submitted teacher profiles.",
+    icon: UserRound,
   },
   {
     id: "course-reviews",

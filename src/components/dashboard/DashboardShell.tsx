@@ -20,6 +20,8 @@ import {
   StudentWishlistTopic,
 } from "@/components/dashboard/topics/StudentTopics";
 import { TeacherCoursesTopic } from "@/components/dashboard/topics/TeacherTopics";
+import { TeacherProfileTopic } from "@/components/dashboard/topics/TeacherProfileTopic";
+import { AdminTeacherProfilesTopic } from "@/components/dashboard/topics/AdminTeacherProfilesTopic";
 import {
   AdminApplicationsTopic,
   AdminCategoriesTopic,
@@ -108,13 +110,17 @@ export function DashboardShell() {
       case "payments":
         return <StudentPaymentsTopic />;
       case "apply-teacher":
-        return <StudentApplyTeacherTopic />;
+        return <StudentApplyTeacherTopic user={user} />;
       case "my-courses":
         return <TeacherCoursesTopic user={user} />;
+      case "teacher-profile":
+        return <TeacherProfileTopic user={user} />;
       case "users":
         return <AdminUsersTopic />;
       case "applications":
         return <AdminApplicationsTopic />;
+      case "teacher-profiles":
+        return <AdminTeacherProfilesTopic />;
       case "course-reviews":
         return <AdminCourseModerationTopic />;
       case "categories":

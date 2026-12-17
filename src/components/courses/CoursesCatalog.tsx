@@ -16,6 +16,7 @@ import { toast } from "sonner";
 
 import { useAsyncData } from "@/hooks/use-async-data";
 import { useAuth } from "@/hooks/use-auth";
+import { getEntityId, getItemKey } from "@/lib/response-utils";
 import { courseService } from "@/services/course.service";
 import { dashboardService } from "@/services/dashboard.service";
 import type { PaginationMeta } from "@/types/api.type";
@@ -242,11 +243,14 @@ export function CoursesCatalog() {
               className="h-10 w-full rounded-lg border border-input bg-slate-50/70 px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <option value="">All Categories</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
+              {categories.map((cat, idx) => {
+                const cId = getEntityId(cat);
+                return (
+                  <option key={getItemKey(cat, idx, "cat")} value={cId}>
+                    {cat.name}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -371,15 +375,20 @@ export function CoursesCatalog() {
         </Card>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {displayedCourses.map((course) => {
+          {displayedCourses.map((course, index) => {
+            const courseId = getEntityId(course);
+            const teacherId =
+              course.teacherId ||
+              getEntityId(course.teacher) ||
+              getEntityId(course.instructor);
             const instructorName =
               course.teacher?.name ?? course.instructor?.name ?? "LearnHub Instructor";
             const isFree = Number(course.price) === 0;
-            const isWishlisted = wishlistIds.has(course.id);
+            const isWishlisted = courseId ? wishlistIds.has(courseId) : false;
 
             return (
               <Card
-                key={course.id}
+                key={getItemKey(course, index, "course")}
                 className="group flex flex-col overflow-hidden border border-border/80 bg-white pt-0 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
               >
                 {/* Thumbnail */}
@@ -399,7 +408,8 @@ export function CoursesCatalog() {
 
                   <button
                     type="button"
-                    onClick={() => handleToggleWishlist(course.id)}
+                    disabled={!courseId}
+                    onClick={() => handleToggleWishlist(courseId)}
                     aria-label={
                       isWishlisted ? "Remove from wishlist" : "Add to wishlist"
                     }
@@ -426,6 +436,11 @@ export function CoursesCatalog() {
                           {course.level}
                         </span>
                       )}
+                      {course.language && (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
+                          {course.language}
+                        </span>
+                      )}
                     </div>
 
                     <Link
@@ -435,9 +450,9 @@ export function CoursesCatalog() {
                       {course.title}
                     </Link>
 
-                    {course.description && (
+                    {(course.subtitle || course.description) && (
                       <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
-                        {course.description}
+                        {course.subtitle || course.description}
                       </p>
                     )}
                   </div>
@@ -445,7 +460,17 @@ export function CoursesCatalog() {
                   <div className="flex items-center justify-between border-t border-border/60 pt-3">
                     <div>
                       <p className="text-xs text-muted-foreground">
-                        {instructorName}
+                        {teacherId ? (
+                          <Link
+                            href={`/teachers/${teacherId}`}
+                            className="hover:text-indigo-600 hover:underline"
+                          >
+                            {instructorName}
+                          </Link>
+                        ) : (
+                          instructorName
+                        )}
+                        {course.duration ? ` • ${course.duration}m` : ""}
                       </p>
                       <p className="text-base font-bold text-slate-900">
                         {isFree ? "Free" : `$${Number(course.price).toFixed(2)}`}

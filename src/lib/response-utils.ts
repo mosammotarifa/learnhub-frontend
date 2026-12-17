@@ -50,6 +50,7 @@ export function normalizeListResponse<T>(
       "items",
       "courses",
       "categories",
+      "profiles",
       "users",
       "orders",
       "payments",
@@ -59,6 +60,10 @@ export function normalizeListResponse<T>(
       "reviews",
       "sections",
       "results",
+      "docs",
+      "list",
+      "records",
+      "data",
     ];
 
     let items: T[] = [];
@@ -66,6 +71,20 @@ export function normalizeListResponse<T>(
       if (Array.isArray(obj[key])) {
         items = obj[key] as T[];
         break;
+      }
+    }
+    if (items.length === 0) {
+      const firstArray = Object.values(obj).find(Array.isArray);
+      if (firstArray) {
+        items = firstArray as T[];
+      }
+    }
+    if (items.length === 0) {
+      for (const key of candidateKeys) {
+        if (key !== "data" && Array.isArray(record[key])) {
+          items = record[key] as T[];
+          break;
+        }
       }
     }
 
@@ -77,8 +96,10 @@ export function normalizeListResponse<T>(
     const total = rawMeta?.total ?? items.length;
     const limit = rawMeta?.limit ?? fallbackLimit;
     const page = rawMeta?.page ?? 1;
-    const totalPages =
-      rawMeta?.totalPages ?? Math.max(1, Math.ceil(total / Math.max(1, limit)));
+    const totalPages = Math.max(
+      1,
+      rawMeta?.totalPages ?? Math.ceil(total / Math.max(1, limit)),
+    );
 
     return {
       items,
@@ -110,6 +131,9 @@ export function getEntityId(item: unknown): string {
   if (!item || typeof item !== "object") return "";
   const record = item as Record<string, unknown>;
   const candidate = record.id ?? record._id ?? record.userId;
+  if (candidate && typeof candidate === "object" && "$oid" in candidate) {
+    return String((candidate as { $oid: unknown }).$oid);
+  }
   return typeof candidate === "string" || typeof candidate === "number"
     ? String(candidate)
     : "";

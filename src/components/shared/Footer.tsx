@@ -80,12 +80,14 @@ const footerLinks = {
   platform: [
     { label: "Home", href: "/" },
     { label: "Browse Courses", href: "/courses" },
+    { label: "Instructors", href: "/teachers" },
     { label: "About Us", href: "/about" },
   ],
   learning: [
     { label: "Student Login", href: "/login" },
-    { label: "Create Account", href: "/register" },
-    { label: "Become a Teacher", href: "/dashboard?tab=apply-teacher" },
+    { label: "Create User Account", href: "/register" },
+    { label: "Create Teacher Account", href: "/register/teacher" },
+    { label: "Apply from Dashboard", href: "/dashboard?tab=apply-teacher" },
   ],
 };
 

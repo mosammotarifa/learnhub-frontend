@@ -50,18 +50,36 @@ export interface PaymentItem {
 }
 
 export interface TeacherApplicationItem {
-  id: string;
+  id?: string;
+  _id?: string;
   bio?: string;
-  expertise?: string;
+  expertise?: string | string[];
   experience?: string | number;
-  qualifications?: string;
+  experienceYears?: number;
+  qualifications?: string | string[];
   status: "pending" | "approved" | "rejected" | string;
   reviewNote?: string | null;
+  rejectionReason?: string | null;
   createdAt?: string;
   user?: {
-    id: string;
-    name: string;
-    email: string;
+    id?: string;
+    _id?: string;
+    name?: string;
+    email?: string;
+    image?: string | null;
+  } | null;
+  applicant?: {
+    id?: string;
+    _id?: string;
+    name?: string;
+    email?: string;
+    image?: string | null;
+  } | null;
+  student?: {
+    id?: string;
+    _id?: string;
+    name?: string;
+    email?: string;
     image?: string | null;
   } | null;
 }

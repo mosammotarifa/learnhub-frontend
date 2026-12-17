@@ -1,15 +1,14 @@
 import Link from "next/link";
 import {
-  ArrowRight,
   BookOpen,
   CheckCircle2,
-  Compass,
   GraduationCap,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 
 import { FeaturedCourses } from "@/components/home/FeaturedCourses";
+import { HomeHeroActions } from "@/components/home/HomeHeroActions";
 import { Button } from "@/components/ui/button";
 
 const steps = [
@@ -87,28 +86,7 @@ export default function HomePage() {
               what matters.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button
-                size="lg"
-                nativeButton={false}
-                render={<Link href="/courses" />}
-                className="h-11 bg-indigo-600 px-6 text-white hover:bg-indigo-700"
-              >
-                <Compass className="h-4 w-4" />
-                Explore Courses
-              </Button>
-
-              <Button
-                size="lg"
-                variant="outline"
-                nativeButton={false}
-                render={<Link href="/register" />}
-                className="h-11 border-white/20 bg-white/10 px-6 text-white hover:bg-white/20 hover:text-white"
-              >
-                Get Started Free
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
+            <HomeHeroActions />
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-slate-400">
               <span className="inline-flex items-center gap-1.5">

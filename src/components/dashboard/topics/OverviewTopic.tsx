@@ -2,7 +2,14 @@
 
 import { useCallback } from "react";
 import Link from "next/link";
-import { ArrowRight, BarChart3, Compass, UserRound } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  Clock,
+  Compass,
+  GraduationCap,
+  UserRound,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -14,6 +21,11 @@ import {
 } from "recharts";
 
 import { useAsyncData } from "@/hooks/use-async-data";
+import {
+  extractApplicationFromOverview,
+  getStoredTeacherApplication,
+  type StoredTeacherApplication,
+} from "@/lib/teacher-application-storage";
 import { dashboardService } from "@/services/dashboard.service";
 import type { DashboardOverviewData } from "@/types/dashboard.type";
 import type { UserProfile } from "@/types/profile.type";
@@ -50,6 +62,22 @@ export function OverviewTopic({ user, onNavigateTopic }: OverviewTopicProps) {
     null,
     "Unable to load dashboard overview.",
   );
+
+  const fetchStoredApp = useCallback(async () => {
+    if (user.role !== "student") return null;
+    return getStoredTeacherApplication(user);
+  }, [user]);
+
+  const { data: storedApplication } = useAsyncData<StoredTeacherApplication | null>(
+    fetchStoredApp,
+    null,
+    "Unable to read stored application.",
+  );
+
+  const studentApplication =
+    user.role === "student"
+      ? extractApplicationFromOverview(data) ?? storedApplication
+      : null;
 
   const flatMetrics: Array<{ key: string; label: string; value: string | number }> =
     [];
@@ -208,6 +236,74 @@ export function OverviewTopic({ user, onNavigateTopic }: OverviewTopicProps) {
         </>
       )}
 
+      {/* Student Pending / Reviewed Teacher Application Notice */}
+      {user.role === "student" && studentApplication && (
+        <Card
+          className={`shadow-xs ${
+            studentApplication.status === "rejected"
+              ? "border border-rose-200/80 bg-rose-50/60"
+              : studentApplication.status === "approved"
+                ? "border border-emerald-200/80 bg-emerald-50/60"
+                : "border border-amber-200/80 bg-amber-50/60"
+          }`}
+        >
+          <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                  studentApplication.status === "rejected"
+                    ? "bg-rose-100 text-rose-700"
+                    : studentApplication.status === "approved"
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-amber-100 text-amber-700"
+                }`}
+              >
+                <Clock className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Teacher Application
+                  </p>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                      studentApplication.status === "rejected"
+                        ? "bg-rose-100 text-rose-800"
+                        : studentApplication.status === "approved"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {studentApplication.status === "rejected"
+                      ? "Rejected"
+                      : studentApplication.status === "approved"
+                        ? "Approved"
+                        : "Pending Review"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  {studentApplication.status === "rejected"
+                    ? "Your previous teacher application was reviewed. Check feedback or submit an updated request."
+                    : studentApplication.status === "approved"
+                      ? "Your teacher application has been approved! Open the application tab to refresh your Teacher workspace."
+                      : "Your instructor request has been submitted and is waiting for admin approval."}
+                </p>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onNavigateTopic("apply-teacher")}
+              className="shrink-0 bg-white"
+            >
+              <GraduationCap className="h-4 w-4 text-indigo-600" />
+              View Application
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Role Quick Shortcuts */}
       <Card className="border border-border/80 bg-white shadow-xs">
         <CardHeader>
@@ -246,25 +342,61 @@ export function OverviewTopic({ user, onNavigateTopic }: OverviewTopicProps) {
                 </div>
                 <ArrowRight className="h-4 w-4 text-muted-foreground" />
               </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTopic("apply-teacher")}
+                className="flex items-center justify-between rounded-xl border border-border/70 p-4 text-left transition-colors hover:bg-slate-50 sm:col-span-2"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {studentApplication
+                      ? "Teacher Application Status"
+                      : "Become a Teacher"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {studentApplication
+                      ? `Current status: ${studentApplication.status}`
+                      : "Apply for instructor approval to publish courses"}
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              </button>
             </>
           )}
 
           {user.role === "teacher" && (
-            <button
-              type="button"
-              onClick={() => onNavigateTopic("my-courses")}
-              className="flex items-center justify-between rounded-xl border border-border/70 p-4 text-left transition-colors hover:bg-slate-50"
-            >
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  Manage My Courses
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Edit courses, build curriculum, publish or archive
-                </p>
-              </div>
-              <ArrowRight className="h-4 w-4 text-muted-foreground" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigateTopic("my-courses")}
+                className="flex items-center justify-between rounded-xl border border-border/70 p-4 text-left transition-colors hover:bg-slate-50"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Manage My Courses
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Edit courses, build curriculum, publish or archive
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTopic("teacher-profile")}
+                className="flex items-center justify-between rounded-xl border border-border/70 p-4 text-left transition-colors hover:bg-slate-50"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Teacher Profile
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Create, update, or submit your instructor profile
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              </button>
+            </>
           )}
 
           {user.role === "admin" && (
@@ -286,15 +418,15 @@ export function OverviewTopic({ user, onNavigateTopic }: OverviewTopicProps) {
               </button>
               <button
                 type="button"
-                onClick={() => onNavigateTopic("course-reviews")}
+                onClick={() => onNavigateTopic("teacher-profiles")}
                 className="flex items-center justify-between rounded-xl border border-border/70 p-4 text-left transition-colors hover:bg-slate-50"
               >
                 <div>
                   <p className="text-sm font-semibold text-slate-900">
-                    Course Moderation
+                    Teacher Profiles
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Review submitted courses for publication
+                    Approve or reject public instructor profiles
                   </p>
                 </div>
                 <ArrowRight className="h-4 w-4 text-muted-foreground" />

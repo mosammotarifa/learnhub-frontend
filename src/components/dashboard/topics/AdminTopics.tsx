@@ -1,12 +1,25 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Check, Loader2, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Check,
+  ExternalLink,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { useAsyncData } from "@/hooks/use-async-data";
+import { ApiError } from "@/lib/api-client";
 import { getEntityId, getItemKey } from "@/lib/response-utils";
 import { courseService } from "@/services/course.service";
+import { toSlug } from "@/validations/course.validation";
 import { dashboardService } from "@/services/dashboard.service";
 import type { Category, Course } from "@/types/course.type";
 import type {
@@ -31,6 +44,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+
+function formatTextList(value: unknown): string {
+  if (Array.isArray(value)) return value.map(String).filter(Boolean).join(", ");
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return String(value);
+  return "";
+}
 
 export function AdminUsersTopic() {
   const [search, setSearch] = useState("");
@@ -176,6 +196,17 @@ export function AdminUsersTopic() {
                     >
                       {status}
                     </span>
+                    {u.role === "teacher" && userId && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        nativeButton={false}
+                        render={<Link href={`/teachers/${userId}`} />}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Profile
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="outline"
@@ -204,6 +235,7 @@ export function AdminUsersTopic() {
 }
 
 export function AdminApplicationsTopic() {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
@@ -226,12 +258,15 @@ export function AdminApplicationsTopic() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((app) => {
-      const name = (app.user?.name ?? "").toLowerCase();
-      const expertise = (app.expertise ?? "").toLowerCase();
-      const matchesQuery = !q || name.includes(q) || expertise.includes(q);
+      const applicant = app.user ?? app.applicant ?? app.student;
+      const name = String(applicant?.name ?? "").toLowerCase();
+      const email = String(applicant?.email ?? "").toLowerCase();
+      const expertise = formatTextList(app.expertise).toLowerCase();
+      const matchesQuery =
+        !q || name.includes(q) || email.includes(q) || expertise.includes(q);
       const matchesStatus =
         statusFilter === "all" ||
-        (app.status ?? "").toLowerCase() === statusFilter;
+        String(app.status ?? "").toLowerCase() === statusFilter;
       return matchesQuery && matchesStatus;
     });
   }, [items, search, statusFilter]);
@@ -260,6 +295,7 @@ export function AdminApplicationsTopic() {
       });
       toast.success(`Application ${status}`);
       reload();
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Review failed");
     }
@@ -308,6 +344,11 @@ export function AdminApplicationsTopic() {
         <div className="space-y-3">
           {pagedItems.map((app, index) => {
             const appId = getEntityId(app);
+            const applicant = app.user ?? app.applicant ?? app.student;
+            const expertiseText = formatTextList(app.expertise);
+            const qualificationsText = formatTextList(app.qualifications);
+            const statusText = String(app.status ?? "pending").toLowerCase();
+
             return (
               <Card
                 key={getItemKey(app, index, "application")}
@@ -315,45 +356,81 @@ export function AdminApplicationsTopic() {
               >
                 <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold text-slate-900">
-                        {app.user?.name ?? "Applicant"}
+                        {applicant?.name ?? applicant?.email ?? "Applicant"}
                       </p>
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium capitalize text-slate-700">
-                        {app.status}
+                        {statusText}
                       </span>
                     </div>
-                    {app.expertise && (
+                    {applicant?.email && applicant?.name && (
+                      <p className="text-xs text-muted-foreground">
+                        {applicant.email}
+                      </p>
+                    )}
+                    {expertiseText && (
                       <p className="text-xs font-medium text-indigo-700">
-                        {app.expertise}
+                        Expertise: {expertiseText}
+                      </p>
+                    )}
+                    {(app.experience !== undefined || qualificationsText) && (
+                      <p className="text-xs text-slate-600">
+                        {app.experience !== undefined
+                          ? `Experience: ${app.experience} yrs`
+                          : ""}
+                        {app.experience !== undefined && qualificationsText
+                          ? " • "
+                          : ""}
+                        {qualificationsText}
                       </p>
                     )}
                     {app.bio && (
                       <p className="text-xs text-muted-foreground">{app.bio}</p>
                     )}
+                    {(app.rejectionReason || app.reviewNote) && (
+                      <p className="text-xs text-rose-600">
+                        Note: {app.rejectionReason ?? app.reviewNote}
+                      </p>
+                    )}
                   </div>
 
-                  {app.status === "pending" && appId && (
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        size="sm"
-                        className="bg-emerald-600 text-white hover:bg-emerald-700"
-                        onClick={() => handleReview(appId, "approved")}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        Approve
-                      </Button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {getEntityId(applicant) && (
                       <Button
                         size="sm"
                         variant="outline"
-                        className="text-destructive"
-                        onClick={() => handleReview(appId, "rejected")}
+                        nativeButton={false}
+                        render={
+                          <Link href={`/teachers/${getEntityId(applicant)}`} />
+                        }
                       >
-                        <X className="h-3.5 w-3.5" />
-                        Reject
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        View Profile
                       </Button>
-                    </div>
-                  )}
+                    )}
+                    {statusText === "pending" && appId && (
+                      <>
+                        <Button
+                          size="sm"
+                          className="bg-emerald-600 text-white hover:bg-emerald-700"
+                          onClick={() => handleReview(appId, "approved")}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-destructive"
+                          onClick={() => handleReview(appId, "rejected")}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Reject
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -412,15 +489,15 @@ export function AdminCourseModerationTopic() {
     courseId: string,
     status: "approved" | "rejected",
   ) => {
-    let feedback: string | undefined;
+    let rejectionReason: string | undefined;
     if (status === "rejected") {
-      const note = prompt("Optional feedback for the instructor:");
+      const note = prompt("Rejection reason for the instructor:");
       if (note === null) return;
-      if (note.trim()) feedback = note.trim();
+      if (note.trim()) rejectionReason = note.trim();
     }
 
     try {
-      await courseService.reviewCourse(courseId, { status, feedback });
+      await courseService.reviewCourse(courseId, { status, rejectionReason });
       toast.success(`Course ${status}`);
       reload();
     } catch (err) {
@@ -456,6 +533,7 @@ export function AdminCourseModerationTopic() {
         filterOptions={[
           { label: "All Statuses", value: "all" },
           { label: "Pending", value: "pending" },
+          { label: "Approved", value: "approved" },
           { label: "Published", value: "published" },
           { label: "Draft", value: "draft" },
           { label: "Rejected", value: "rejected" },
@@ -531,9 +609,22 @@ export function AdminCourseModerationTopic() {
   );
 }
 
+function formatErrorMsg(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    return err.errors?.length
+      ? `${err.message}: ${err.errors.map((e) => e.message).join(", ")}`
+      : err.message;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
 export function AdminCategoriesTopic() {
   const [newName, setNewName] = useState("");
+  const [newSlug, setNewSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [newDescription, setNewDescription] = useState("");
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [search, setSearch] = useState("");
@@ -563,16 +654,25 @@ export function AdminCategoriesTopic() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
+    setCreateError(null);
     setCreating(true);
     try {
-      await courseService.createCategory({ name: newName.trim() });
+      const slugValue = (newSlug.trim() || toSlug(newName)).trim();
+      await courseService.createCategory({
+        name: newName.trim(),
+        ...(slugValue ? { slug: slugValue } : {}),
+        ...(newDescription.trim() ? { description: newDescription.trim() } : {}),
+      });
       toast.success("Category created");
       setNewName("");
+      setNewSlug("");
+      setSlugTouched(false);
+      setNewDescription("");
       reload();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not create category",
-      );
+      const msg = formatErrorMsg(err, "Could not create category");
+      setCreateError(msg);
+      toast.error(msg);
     } finally {
       setCreating(false);
     }
@@ -581,14 +681,15 @@ export function AdminCategoriesTopic() {
   const handleUpdate = async (catId: string) => {
     if (!editingName.trim()) return;
     try {
-      await courseService.updateCategory(catId, { name: editingName.trim() });
+      await courseService.updateCategory(catId, {
+        name: editingName.trim(),
+        slug: toSlug(editingName.trim()),
+      });
       toast.success("Category updated");
       setEditingId(null);
       reload();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not update category",
-      );
+      toast.error(formatErrorMsg(err, "Could not update category"));
     }
   };
 
@@ -599,9 +700,7 @@ export function AdminCategoriesTopic() {
       toast.success(`Category marked ${nextStatus}`);
       reload();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not update status",
-      );
+      toast.error(formatErrorMsg(err, "Could not update status"));
     }
   };
 
@@ -611,9 +710,7 @@ export function AdminCategoriesTopic() {
       toast.success("Category restored");
       reload();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not restore category",
-      );
+      toast.error(formatErrorMsg(err, "Could not restore category"));
     }
   };
 
@@ -624,33 +721,66 @@ export function AdminCategoriesTopic() {
       toast.success("Category deleted");
       reload();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Could not delete category",
-      );
+      toast.error(formatErrorMsg(err, "Could not delete category"));
     }
   };
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleCreate} className="flex flex-wrap gap-2">
-        <Input
-          placeholder="New category name (e.g. Web Development)"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          className="max-w-sm bg-white"
-        />
-        <Button
-          type="submit"
-          disabled={creating || !newName.trim()}
-          className="bg-indigo-600 text-white hover:bg-indigo-700"
-        >
-          {creating ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Plus className="h-4 w-4" />
-          )}
-          Add Category
-        </Button>
+      <form
+        onSubmit={handleCreate}
+        className="space-y-3 rounded-2xl border border-border/80 bg-white p-4 shadow-2xs"
+      >
+        {createError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+          >
+            {createError}
+          </div>
+        )}
+
+        <div className="grid gap-2.5 sm:grid-cols-12">
+          <Input
+            placeholder="Category name (e.g. Web Development)"
+            value={newName}
+            onChange={(e) => {
+              const val = e.target.value;
+              setNewName(val);
+              if (!slugTouched) {
+                setNewSlug(toSlug(val));
+              }
+            }}
+            className="sm:col-span-4"
+          />
+          <Input
+            placeholder="Slug (e.g. web-development)"
+            value={newSlug}
+            onChange={(e) => {
+              setSlugTouched(true);
+              setNewSlug(e.target.value);
+            }}
+            className="sm:col-span-3"
+          />
+          <Input
+            placeholder="Description (optional)"
+            value={newDescription}
+            onChange={(e) => setNewDescription(e.target.value)}
+            className="sm:col-span-3"
+          />
+          <Button
+            type="submit"
+            disabled={creating || !newName.trim()}
+            className="bg-indigo-600 text-white hover:bg-indigo-700 sm:col-span-2"
+          >
+            {creating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
+            Add Category
+          </Button>
+        </div>
       </form>
 
       {categories.length > 0 && (
