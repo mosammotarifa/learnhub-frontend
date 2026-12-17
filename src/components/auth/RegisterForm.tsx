@@ -149,6 +149,13 @@ export function RegisterForm({
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
+    if (!process.env.NEXT_PUBLIC_AUTH_URL) {
+      const msg =
+        "NEXT_PUBLIC_AUTH_URL is not configured in this deployment.";
+      setServerError(msg);
+      toast.error(msg);
+      return;
+    }
 
     try {
       const input: RegisterInput = {
@@ -220,8 +227,11 @@ export function RegisterForm({
       await refetch();
       router.push("/");
       router.refresh();
-    } catch {
-      const msg = "Unable to create your account. Please try again.";
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : "Unable to create your account. Please try again.";
       setServerError(msg);
       toast.error(msg);
     }

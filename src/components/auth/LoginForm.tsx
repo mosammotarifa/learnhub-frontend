@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import { toast } from "sonner";
 
+import { useAuth } from "@/hooks/use-auth";
 import { loginSchema } from "@/validations/auth.validation";
 import { authService } from "@/services/auth.service";
 import type { LoginInput } from "@/types/auth.type";
@@ -17,7 +18,9 @@ import { Label } from "@/components/ui/label";
 
 export function LoginForm() {
   const router = useRouter();
+  const { refetch } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const {
     register,
@@ -32,24 +35,49 @@ export function LoginForm() {
   });
 
   const onSubmit = async (values: LoginInput) => {
+    setServerError(null);
+    if (!process.env.NEXT_PUBLIC_AUTH_URL) {
+      const msg =
+        "NEXT_PUBLIC_AUTH_URL is not configured in this deployment.";
+      setServerError(msg);
+      toast.error(msg);
+      return;
+    }
+
     try {
       const result = await authService.login(values);
 
       if (result.error) {
-        toast.error(result.error.message || "Login failed");
+        const msg = result.error.message || "Login failed";
+        setServerError(msg);
+        toast.error(msg);
         return;
       }
 
+      await refetch();
       toast.success("Welcome back!");
       router.push("/");
       router.refresh();
-    } catch {
-      toast.error("Unable to log in. Please try again.");
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : "Unable to log in. Please try again.";
+      setServerError(msg);
+      toast.error(msg);
     }
   };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+      {serverError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
+        >
+          {serverError}
+        </div>
+      )}
       <div className="space-y-2">
         <Label htmlFor="email" className="text-slate-700">
           Email address

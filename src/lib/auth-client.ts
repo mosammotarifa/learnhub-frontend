@@ -1,7 +1,16 @@
 
 import { createAuthClient } from "better-auth/react";
 
+function resolveAuthBaseUrl(): string | undefined {
+  const raw = process.env.NEXT_PUBLIC_AUTH_URL?.trim();
+  if (!raw) return undefined;
+  return raw.replace(/\/+$/, "").replace(/\/api\/auth$/, "");
+}
+
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_AUTH_URL,
+  baseURL: resolveAuthBaseUrl(),
   basePath: "/api/auth",
+  fetchOptions: {
+    credentials: "include",
+  },
 });

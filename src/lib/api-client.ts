@@ -1,11 +1,7 @@
 
 import type { ApiErrorResponse } from "@/types/api.type";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-if (!API_URL) {
-  throw new Error("NEXT_PUBLIC_API_URL is not configured");
-}
+const API_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -31,6 +27,13 @@ export async function apiRequest<T>(
   endpoint: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
+  if (!API_URL) {
+    throw new ApiError(
+      "NEXT_PUBLIC_API_URL is not configured. Add it in your deployment environment variables and redeploy.",
+      500,
+    );
+  }
+
   const { body, headers, ...requestOptions } = options;
 
   const response = await fetch(`${API_URL}${endpoint}`, {
