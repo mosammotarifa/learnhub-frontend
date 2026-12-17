@@ -36,13 +36,6 @@ export function LoginForm() {
 
   const onSubmit = async (values: LoginInput) => {
     setServerError(null);
-    if (!process.env.NEXT_PUBLIC_AUTH_URL) {
-      const msg =
-        "NEXT_PUBLIC_AUTH_URL is not configured in this deployment.";
-      setServerError(msg);
-      toast.error(msg);
-      return;
-    }
 
     try {
       const result = await authService.login(values);

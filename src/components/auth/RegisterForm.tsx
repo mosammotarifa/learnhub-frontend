@@ -149,13 +149,6 @@ export function RegisterForm({
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
-    if (!process.env.NEXT_PUBLIC_AUTH_URL) {
-      const msg =
-        "NEXT_PUBLIC_AUTH_URL is not configured in this deployment.";
-      setServerError(msg);
-      toast.error(msg);
-      return;
-    }
 
     try {
       const input: RegisterInput = {

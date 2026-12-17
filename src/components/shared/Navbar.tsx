@@ -28,7 +28,7 @@ const navLinks = [
 
 export function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user, isPending } = useAuth();
+  const { user, isPending, refetch } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -48,6 +48,7 @@ export function Navbar() {
         return;
       }
 
+      await refetch();
       toast.success("Logged out successfully");
       setIsMenuOpen(false);
       router.push("/");
